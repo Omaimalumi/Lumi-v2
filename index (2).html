@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="lumi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lumi · your study buddy</title>
+<meta name="theme-color" content="#15121B">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="sky"></div>
+
+<div class="wrap">
+
+  <!-- ============ Top bar ============ -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><i></i><i></i></div>
+      <div>
+        <h1>Lumi</h1>
+        <div class="tagline">your study buddy ♡</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="badge" id="aiBadge" title="Which AI is answering">AI: checking…</span>
+      <select id="themeSelect" class="select" aria-label="Theme">
+        <option value="lumi">✦ Lumi</option>
+        <option value="starry">Starry night</option>
+        <option value="leopard">Leopard</option>
+        <option value="bike">Superbike</option>
+        <option value="cat">Cat</option>
+        <option value="sunflower">Sunflower</option>
+        <option value="web">Midnight web</option>
+      </select>
+      <button class="btn ghost" id="demoBtn">Try demo</button>
+      <button class="btn" id="connectBtn">Connect Lumi</button>
+    </div>
+  </header>
+
+  <div class="banner" id="banner" hidden></div>
+
+  <!-- ============ Quick start ============ -->
+  <section class="card quickstart" id="quickstart">
+    <div class="card-head">
+      <h2>Quick start</h2>
+      <button class="link" id="qsHide">Hide</button>
+    </div>
+    <ol class="qs">
+      <li data-step="connect"><span class="qs-num">1</span>Connect Lumi <em>(or press Try demo)</em></li>
+      <li data-step="goal"><span class="qs-num">2</span>Set today's goal</li>
+      <li data-step="notes"><span class="qs-num">3</span>Upload your notes</li>
+      <li data-step="sit"><span class="qs-num">4</span>Sit down. Lumi starts by itself</li>
+      <li data-step="quiz"><span class="qs-num">5</span>Let Lumi quiz you</li>
+    </ol>
+  </section>
+
+  <!-- ============ Study timer (hero) ============ -->
+  <section class="card hero" id="hero" data-state="waiting">
+    <div class="hero-left">
+      <div class="oled" id="oled" data-view="roam">
+        <div class="o-eyes" id="oEyes">
+          <div class="o-eye"><div class="o-pupil"></div></div>
+          <div class="o-eye"><div class="o-pupil"></div></div>
+        </div>
+        <div class="o-mouth"></div>
+        <div class="o-tear"></div>
+        <div class="o-zz">z<span>z</span></div>
+        <div class="o-timer">
+          <div class="o-top"><span id="oLabel">Studying</span><span id="oClock"></span></div>
+          <div class="o-big" id="oSession">00:00</div>
+          <div class="o-today" id="oToday">Today 00:00</div>
+          <div class="o-bar"><i id="oBar"></i></div>
+        </div>
+        <div class="o-card" id="oCard"></div>
+        <div class="o-text" id="oText"></div>
+      </div>
+      <div class="oled-caption">What Lumi's screen shows</div>
+    </div>
+
+    <div class="hero-right">
+      <div class="ring-wrap">
+        <svg class="ring" viewBox="0 0 200 200" aria-hidden="true">
+          <circle class="ring-bg" cx="100" cy="100" r="88"></circle>
+          <circle class="ring-fg" id="ringFg" cx="100" cy="100" r="88"></circle>
+        </svg>
+        <div class="ring-center">
+          <div class="state-label" id="stateLabel">Waiting for you</div>
+          <div class="big-time" id="bigTime">00:00</div>
+          <div class="sub-time" id="subTime">Sit down to start</div>
+        </div>
+      </div>
+      <div class="hero-actions">
+        <button class="btn ghost" id="focusBtn">Focus mode</button>
+        <button class="btn ghost" id="reportBtn">End &amp; get report</button>
+        <button class="btn ghost" id="distractBtn">I got distracted</button>
+        <button class="btn soft" id="sitBtn" hidden>Sit down (S)</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Lock-in / deadlines ============ -->
+  <div class="grid two">
+    <section class="card lockcard">
+      <div class="card-head">
+        <h2>Hardcore Lock-in 🔒</h2>
+        <span class="badge" id="lockStats">0 done</span>
+      </div>
+      <p class="muted">Full screen, no way out until you've really studied the full time. Switch tabs, leave full screen or get up and the countdown <b>freezes</b> while Lumi roasts you. The only way out early is typing <b>I GIVE UP</b>.</p>
+      <div class="setting">
+        <span>Lock me in for</span>
+        <div class="chips" id="lockChips">
+          <button data-min="25" aria-pressed="true">25</button><button data-min="50">50</button>
+          <button data-min="90">90</button>
+          <input type="number" id="lockCustom" class="input tiny" min="1" max="240" placeholder="min" aria-label="Custom lock-in minutes">
+        </div>
+      </div>
+      <button class="btn lock-btn" id="lockStartBtn">Lock me in 🔒</button>
+      <ul class="lock-history" id="lockHistory"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Deadlines &amp; exams</h2>
+      <form class="deadline-form" id="dlForm">
+        <input class="input" id="dlTitle" placeholder="e.g. Biology exam" maxlength="60" required>
+        <select class="select" id="dlType" aria-label="Type">
+          <option value="assignment">Assignment</option>
+          <option value="exam">Exam</option>
+        </select>
+        <input class="input" type="date" id="dlDate" required aria-label="Due date">
+        <button class="btn small">Add</button>
+      </form>
+      <ul class="deadlines" id="dlList"></ul>
+    </section>
+  </div>
+
+  <!-- ============ Progress / mission / settings ============ -->
+  <div class="grid three">
+    <section class="card">
+      <h2>Your progress</h2>
+      <div class="stats">
+        <div class="stat"><span>Today</span><b id="sToday">0m</b></div>
+        <div class="stat"><span>Sessions</span><b id="sSessions">0</b></div>
+        <div class="stat"><span>Best session</span><b id="sBest">0m</b></div>
+        <div class="stat"><span>Streak</span><b id="sStreak">0 days</b></div>
+      </div>
+      <div class="mini-note" id="distNote">Distance: --</div>
+    </section>
+
+    <section class="card">
+      <h2>Today's mission</h2>
+      <div class="mission">
+        <div class="mission-ring">
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="ring-bg" cx="60" cy="60" r="50"></circle>
+            <circle class="ring-fg" id="goalRing" cx="60" cy="60" r="50"></circle>
+          </svg>
+          <b id="goalPct">0%</b>
+        </div>
+        <div>
+          <div class="mission-text" id="goalText">Study 2h 0m today</div>
+          <div class="row">
+            <input type="number" id="goalInput" class="input small" min="1" max="1440" value="120" aria-label="Goal in minutes">
+            <span class="muted">min</span>
+            <button class="btn small" id="goalBtn">Set goal</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Session settings</h2>
+      <div class="setting">
+        <span>Focus block</span>
+        <div class="chips" id="focusChips">
+          <button data-min="25">25</button><button data-min="40">40</button>
+          <button data-min="50">50</button><button data-min="60">60</button>
+          <input type="number" id="focusCustom" class="input tiny" min="1" max="180" placeholder="min" aria-label="Custom focus minutes">
+        </div>
+      </div>
+      <div class="setting">
+        <span>Break counts after</span>
+        <div class="chips" id="breakChips">
+          <button data-min="1">1</button><button data-min="3">3</button>
+          <button data-min="5">5</button><button data-min="10">10</button>
+        </div>
+      </div>
+      <div class="row wrap-row">
+        <button class="btn small ghost" id="muteBtn">Sound on</button>
+        <button class="btn small ghost" id="beepBtn">Test beep</button>
+        <button class="btn small ghost" id="breakBtn">Test break</button>
+        <button class="btn small danger" id="resetBtn">New day</button>
+      </div>
+      <div class="wellness">
+        <label><input type="checkbox" id="waterToggle" checked> 💧 Water reminder every 45 min</label>
+        <label><input type="checkbox" id="eyeToggle" checked> 👀 Eye rest every 20 min (20-20-20)</label>
+      </div>
+    </section>
+  </div>
+
+  <!-- ============ Tasks / note on lamp ============ -->
+  <div class="grid two">
+    <section class="card">
+      <h2>Today's tasks</h2>
+      <form class="row" id="taskForm">
+        <input class="input" id="taskInput" placeholder="Add a task, e.g. Chapter 3 notes" maxlength="80">
+        <button class="btn small">Add</button>
+      </form>
+      <ul class="tasks" id="taskList"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Note on the lamp</h2>
+      <form class="row" id="noteForm">
+        <input class="input" id="lampNote" maxlength="21" placeholder="Up to 21 letters">
+        <button class="btn small">Send</button>
+      </form>
+      <div class="chips quick-notes">
+        <button data-note="YOU GOT THIS!">You got this!</button>
+        <button data-note="DRINK WATER">Drink water</button>
+        <button data-note="PHONE AWAY">Phone away</button>
+        <button data-note="">Clear note</button>
+      </div>
+      <div class="mini-note">Weak spots from the quiz show up here too, like <b>REVIEW: MITOSIS</b>.</div>
+    </section>
+  </div>
+
+  <!-- ============ Course library / notebook ============ -->
+  <div class="grid two">
+    <section class="card">
+      <h2>Course library</h2>
+      <label class="drop" id="drop">
+        <input type="file" id="fileInput" accept=".pdf,.docx,.pptx,.txt,.md" multiple hidden>
+        <b>Drop your notes here</b>
+        <span>or click to choose · PDF, Word, PowerPoint, text</span>
+      </label>
+      <ul class="files" id="courseList"></ul>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Notebook</h2>
+        <button class="link" id="newNoteBtn">+ New note</button>
+      </div>
+      <div class="notebook">
+        <ul class="note-list" id="noteList"></ul>
+        <div class="note-edit">
+          <input class="input" id="noteTitle" placeholder="Title">
+          <textarea class="input" id="noteBody" rows="7" placeholder="Write your notes… Lumi's study buddy can explain or summarize this note."></textarea>
+          <div class="row">
+            <span class="muted" id="noteSaved">Saved on this computer</span>
+            <button class="link danger-text" id="deleteNoteBtn">Delete</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ============ Study buddy ============ -->
+  <section class="card buddy">
+    <div class="card-head">
+      <h2>Study buddy</h2>
+      <span class="badge" id="graderBadge">Grader: --</span>
+    </div>
+    <div class="buddy-actions">
+      <button class="btn" id="quizBtn">Quiz me (5 questions)</button>
+      <button class="btn ghost" data-action="explain">Explain my note</button>
+      <button class="btn ghost" data-action="summarize">Summarize</button>
+      <button class="btn ghost" data-action="flashcards">Make flashcards</button>
+      <button class="btn ghost" data-action="weak">Find my weak areas</button>
+    </div>
+    <div class="weak-row">
+      <span class="muted">Weak spots:</span>
+      <span id="weakChips" class="weak-chips"><em class="muted">none yet ✦</em></span>
+      <span class="muted sep">Revisit today:</span>
+      <span id="dueChips" class="weak-chips"><em class="muted">nothing ✦</em></span>
+    </div>
+    <div class="chat" id="chat"></div>
+    <form class="row" id="chatForm">
+      <input class="input" id="chatInput" placeholder="Ask about your notes…" autocomplete="off">
+      <button class="btn">Send</button>
+    </form>
+  </section>
+
+  <!-- ============ Flashcards / reflection ============ -->
+  <div class="grid two">
+    <section class="card">
+      <div class="card-head">
+        <h2>Flashcard review</h2>
+        <span class="badge" id="deckBadge">0 cards</span>
+      </div>
+      <div id="reviewBox" class="review">
+        <p class="muted" id="reviewEmpty">Press <b>Make flashcards</b> in the study buddy, then <b>Save to my deck</b>. Lumi shows each card again right before you'd forget it.</p>
+      </div>
+      <button class="btn" id="reviewBtn">Review due cards</button>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Daily reflection</h2>
+        <button class="link" id="reflectHistBtn">Past days</button>
+      </div>
+      <form id="reflectForm" class="reflect">
+        <label>What did you learn today?<textarea class="input" id="rLearn" rows="2"></textarea></label>
+        <label>What was difficult?<textarea class="input" id="rHard" rows="2"></textarea></label>
+        <label>What will you do better tomorrow?<textarea class="input" id="rBetter" rows="2"></textarea></label>
+        <div class="row"><button class="btn small">Save today's reflection</button><span class="muted" id="reflectSaved"></span></div>
+      </form>
+      <ul class="reflect-hist" id="reflectHist" hidden></ul>
+    </section>
+  </div>
+
+  <!-- ============ Weekly report ============ -->
+  <section class="card">
+    <div class="card-head">
+      <h2>This week</h2>
+      <span class="muted" id="weekCompare"></span>
+    </div>
+    <div class="week">
+      <div class="bars" id="weekBars"></div>
+      <div class="week-stats" id="weekStats"></div>
+    </div>
+    <h2 class="cal-title">Study calendar</h2>
+    <div class="cal" id="calendar"></div>
+  </section>
+
+  <!-- ============ Session report ============ -->
+  <section class="card report" id="reportCard" hidden>
+    <h2>Session report</h2>
+    <div class="report-text" id="reportText"></div>
+    <div class="row wrap-row" id="reportNext"></div>
+  </section>
+
+  <!-- ============ Activity ============ -->
+  <section class="card">
+    <h2>Activity</h2>
+    <ul class="log" id="log"></ul>
+  </section>
+
+  <footer class="foot">Lumi V2 · made with ♡ for LaunchHacks V</footer>
+</div>
+
+<div class="focus-exit" id="focusExit">Press <b>Esc</b> or <button class="link" id="focusExitBtn">tap here</button> to leave Focus mode</div>
+<!-- Lock-in screen -->
+<div class="lock-screen" id="lockScreen" hidden>
+  <div class="lock-top">
+    <span class="lock-title">LOCKED IN 🔒</span>
+    <span class="strikes" id="lockStrikes"></span>
+  </div>
+  <div class="lock-main">
+    <div class="lock-oled-slot" id="lockOledSlot"></div>
+    <div class="lock-count">
+      <div class="lock-label" id="lockLabel">Real study time left</div>
+      <div class="lock-time" id="lockTime">25:00</div>
+      <div class="lock-task" id="lockTask"></div>
+    </div>
+  </div>
+  <div class="lock-tools">
+    <form class="row" id="lockTaskForm">
+      <input class="input" id="lockTaskInput" placeholder="Quick task capture: add it and get back to work" maxlength="80">
+      <button class="btn small">Add</button>
+    </form>
+    <button class="btn ghost small" id="lockDistractBtn">I got distracted</button>
+  </div>
+  <div class="lock-bottom">
+    <button class="link faint" id="giveUpLink">Give up…</button>
+    <form class="row giveup" id="giveUpForm" hidden>
+      <input class="input" id="giveUpInput" placeholder="Type I GIVE UP to quit" autocomplete="off">
+      <button class="btn small danger">Quit</button>
+    </form>
+  </div>
+</div>
+
+<!-- Lumi scolds you -->
+<div class="scold" id="scold" hidden>
+  <div class="scold-box">
+    <div class="angry-face"><i></i><i></i></div>
+    <h2 id="scoldTitle">HEY!</h2>
+    <p id="scoldText">You left Lumi.</p>
+    <button class="btn" id="scoldBtn">Sorry, I'm back</button>
+  </div>
+</div>
+
+<!-- Distraction picker -->
+<div class="picker" id="distractPicker" hidden>
+  <div class="picker-box">
+    <h2>What distracted you?</h2>
+    <div class="chips" id="distractChips">
+      <button data-r="Phone">📱 Phone</button><button data-r="Social media">💬 Social media</button>
+      <button data-r="Noise">🔊 Noise</button><button data-r="Tired">😴 Tired</button>
+      <button data-r="Hungry">🍪 Hungry</button><button data-r="Daydreaming">☁️ Daydreaming</button>
+      <button data-r="Other">Other</button>
+    </div>
+    <button class="link" id="distractCancel">Cancel</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
