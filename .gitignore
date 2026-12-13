@@ -1,0 +1,12 @@
+# secrets
+.env
+
+# dependencies
+node_modules/
+
+# your own study data (uploads, reports)
+server/data/
+
+# OS clutter
+.DS_Store
+Thumbs.db

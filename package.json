@@ -1,0 +1,20 @@
+{
+  "name": "lumi-v2",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Lumi V2 - a desk study buddy that notices you, with an AI study partner",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node --watch server/server.js"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "jszip": "^3.10.1",
+    "mammoth": "^1.10.0",
+    "multer": "^2.0.2",
+    "unpdf": "^1.8.1"
+  }
+}
