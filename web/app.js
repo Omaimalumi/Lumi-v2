@@ -1036,6 +1036,8 @@ function enterLockScreen() {
   document.body.style.overflow = "hidden";
   $("giveUpForm").hidden = true;
   $("giveUpLink").hidden = false;
+  $("lockFsBtn").hidden = true;
+  seatAwaySince = 0;
   lockLastTick = Date.now();
   clearInterval(lockTimer);
   lockTimer = setInterval(tickLock, 250);
@@ -1049,12 +1051,24 @@ function leaveLockScreen() {
   document.body.style.overflow = "";
 }
 
-// Why you're "away" right now ("" = studying properly)
+// Seat check for the lock-in: away only after 2 s gone (no false alarms from leaning back),
+// back the moment you're near again (no waiting for Lumi's 5-second sit-down check)
+const SEAT_BACK_CM = 50;
+const SEAT_AWAY_MS = 2000;
+let seatAwaySince = 0;
+function seatAway() {
+  if (!lamp || !status) return false;
+  const near = status.present || (status.dist > 0 && status.dist <= SEAT_BACK_CM);
+  if (near) { seatAwaySince = 0; return false; }
+  if (!seatAwaySince) seatAwaySince = Date.now();
+  return Date.now() - seatAwaySince >= SEAT_AWAY_MS;
+}
+
+// Why you're "away" right now ("" = studying properly). Leaving full screen roasts you but doesn't freeze.
 function lockAwayReason() {
   if (document.hidden) return "You switched to another tab or app.";
   if (!document.hasFocus()) return "You clicked away from Lumi.";
-  if (lockState && lockState.fsOK && !document.fullscreenElement) return "You left full screen.";
-  if (lamp && status && !status.present) return "You got up from your seat.";
+  if (seatAway()) return "You got up from your seat.";
   return "";
 }
 
@@ -1088,9 +1102,14 @@ function tickLock() {
 
 let lastEscapeAt = 0;
 function onEscape(why) {
-  const now = Date.now();
   lockState.away = true;
   lockState.reason = why;
+  roastEscape(why, true);
+}
+
+// Count the slip and roast. frozen = the countdown stops until you're back.
+function roastEscape(why, frozen) {
+  const now = Date.now();
   // One slip = one escape (e.g. a tab switch fires several browser events, a reload briefly loses focus)
   if (now - lastEscapeAt < 2500) { saveLock(true); return; }
   lastEscapeAt = now;
@@ -1107,7 +1126,9 @@ function onEscape(why) {
   logDistraction(/seat/i.test(why) ? "Got up" : /full screen/i.test(why) ? "Left full screen" : "Switched away");
   log(`Lock-in escape ${lockState.escapes}: ${why} (timer frozen)`);
   if (document.hidden) notify(`Lumi: ${roast.title}`, roast.line);
-  showScold(roast.title, `${roast.line}\n\n${why} The countdown is frozen until you're back${lockState.fsOK ? " in full screen" : ""}${lamp ? " and sitting at your desk" : ""}.`, "Sorry, Lumi. I'm back");
+  showScold(roast.title, `${roast.line}\n\n${why} ` + (frozen
+    ? "The countdown freezes while you're gone and starts again by itself the moment you're back."
+    : "The countdown is still running. Go back to full screen."), frozen ? "Sorry, Lumi. I'm back" : "Back to full screen");
 }
 
 function onReturn() {
@@ -1115,6 +1136,8 @@ function onReturn() {
   lockState.reason = "";
   saveLock(true);
   log("Back in the lock-in, the countdown is running again");
+  // You're back: close the roast by itself after a moment, so you can just keep studying
+  setTimeout(() => { if (lockState && !lockState.away) $("scold").hidden = true; }, 1500);
 }
 
 function showScold(title, text, btn) {
@@ -1195,7 +1218,17 @@ function renderLockHistory() {
 document.addEventListener("visibilitychange", () => { if (lockState) tickLock(); });
 window.addEventListener("blur", () => { if (lockState) setTimeout(tickLock, 300); });
 window.addEventListener("focus", () => { if (lockState) tickLock(); });
-document.addEventListener("fullscreenchange", () => { if (lockState) tickLock(); });
+document.addEventListener("fullscreenchange", () => {
+  if (!lockState || lockFinishing || pageLeaving) return;
+  const out = lockState.fsOK && !document.fullscreenElement;
+  $("lockFsBtn").hidden = !out;
+  if (out && !document.hidden) roastEscape("You left full screen.", false);
+  tickLock();
+});
+$("lockFsBtn").onclick = async () => {
+  try { await document.documentElement.requestFullscreen(); lockState && (lockState.fsOK = true); } catch { /* ignore */ }
+  $("lockFsBtn").hidden = true;
+};
 window.addEventListener("beforeunload", (e) => {
   if (lockState) { saveLock(true); e.preventDefault(); e.returnValue = ""; }
 });
@@ -1227,6 +1260,7 @@ function resumeLockIfNeeded() {
   if (!lockState) return;
   lockState.away = false;
   enterLockScreen();
+  $("lockFsBtn").hidden = !lockState.fsOK;
   onEscape("You refreshed or closed the page.");
 }
 

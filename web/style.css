@@ -506,3 +506,5 @@ body.focus .focus-exit { display: block; position: fixed; bottom: 18px; left: 0;
 .lock-screen.frozen .lock-time { color: var(--danger); opacity: .75; }
 .lock-screen.frozen .lock-label { color: var(--danger); }
 .lock-screen.frozen .lock-task { color: var(--danger); }
+
+.lock-right { display: flex; align-items: center; gap: 12px; }

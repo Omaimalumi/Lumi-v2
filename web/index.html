@@ -108,7 +108,7 @@
         <h2>Hardcore Lock-in 🔒</h2>
         <span class="badge" id="lockStats">0 done</span>
       </div>
-      <p class="muted">Full screen, no way out until you've really studied the full time. Switch tabs, leave full screen or get up and the countdown <b>freezes</b> while Lumi roasts you. The only way out early is typing <b>I GIVE UP</b>.</p>
+      <p class="muted">Full screen, no way out until you've really studied the full time. Switch tabs, click away or get up and the countdown <b>freezes</b> while Lumi roasts you. It starts again by itself when you're back. The only way out early is typing <b>I GIVE UP</b>.</p>
       <div class="setting">
         <span>Lock me in for</span>
         <div class="chips" id="lockChips">
@@ -347,7 +347,7 @@
 <div class="lock-screen" id="lockScreen" hidden>
   <div class="lock-top">
     <span class="lock-title">LOCKED IN 🔒</span>
-    <span class="strikes" id="lockStrikes"></span>
+    <span class="lock-right"><button class="btn small ghost" id="lockFsBtn" hidden>⛶ Full screen</button><span class="strikes" id="lockStrikes"></span></span>
   </div>
   <div class="lock-main">
     <div class="lock-oled-slot" id="lockOledSlot"></div>
