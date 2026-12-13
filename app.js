@@ -331,7 +331,6 @@ function handleEvent(e) {
     case "resume": excite("Welcome back!"); log("Back to studying"); break;
     case "pause":
       sess.pauses++; log("You stepped away. Lumi paused (time away never counts)");
-      if (lockState) lockStrike("You got up from your seat during a lock-in!");
       break;
     case "session_end": log("Session ended after 5 minutes away"); makeReport(true); break;
     case "break":
@@ -980,11 +979,14 @@ function pickRoast() {
   lastRoast = r[0];
   return { oled: r[0], title: r[1], line: r[2], count: esc[k] };
 }
-let lockState = store.get("lumi.lock", null);   // { startAt, endAt, minutes, strikes, max, events }
+// Lock-in state: { minutes, needMs, doneMs, awayMs, escapes, away, reason, fsOK, startAt, events }
+let lockState = store.get("lumi.lock", null);
+if (lockState && lockState.needMs == null) lockState = null;   // old format from an earlier version
 let lockMin = 25;
-let lastStrikeAt = 0;
 let lockTimer = null;
 let lockFinishing = false;
+let lockLastTick = 0;
+let lockLastSave = 0;
 let oledHome = null;
 
 document.querySelectorAll("#lockChips button").forEach((b) => (b.onclick = () => {
@@ -1002,17 +1004,29 @@ $("lockCustom").addEventListener("input", (e) => {
 
 async function startLock() {
   if (lockState) return;
-  if (!lamp) toast("Tip: connect Lumi (or the demo) so getting up from your seat counts too");
-  const now = Date.now();
-  lockState = { startAt: now, endAt: now + lockMin * 60000, minutes: lockMin, strikes: 0, max: 3, events: [] };
-  store.set("lumi.lock", lockState);
+  if (!lamp) toast("Tip: connect Lumi (or the demo) so getting up from your seat freezes the timer too");
+  lockState = {
+    minutes: lockMin, needMs: lockMin * 60000, doneMs: 0, awayMs: 0,
+    escapes: 0, away: false, reason: "", fsOK: false, startAt: Date.now(), events: [],
+  };
+  saveLock(true);
   enterLockScreen();
-  try { await document.documentElement.requestFullscreen(); } catch { /* browser said no */ }
+  try { await document.documentElement.requestFullscreen(); lockState.fsOK = true; } catch { lockState.fsOK = false; }
+  // Don't count an escape for things that were already true when you pressed start
+  lockState.away = lockAwayReason() !== "";
+  saveLock(true);
   if (lamp) send(`NOTE LOCKED IN ${lockMin}M`);
   view.note = `LOCKED IN ${lockMin}M`;
-  log(`Hardcore lock-in started: ${lockMin} min`);
+  log(`Hardcore lock-in started: ${lockMin} min of real study`);
 }
 $("lockStartBtn").onclick = startLock;
+
+function saveLock(force) {
+  const now = Date.now();
+  if (!force && now - lockLastSave < 2000) return;
+  lockLastSave = now;
+  store.set("lumi.lock", lockState);
+}
 
 function enterLockScreen() {
   const o = $("oled");
@@ -1022,7 +1036,7 @@ function enterLockScreen() {
   document.body.style.overflow = "hidden";
   $("giveUpForm").hidden = true;
   $("giveUpLink").hidden = false;
-  renderStrikes();
+  lockLastTick = Date.now();
   clearInterval(lockTimer);
   lockTimer = setInterval(tickLock, 250);
   tickLock();
@@ -1035,30 +1049,54 @@ function leaveLockScreen() {
   document.body.style.overflow = "";
 }
 
+// Why you're "away" right now ("" = studying properly)
+function lockAwayReason() {
+  if (document.hidden) return "You switched to another tab or app.";
+  if (!document.hasFocus()) return "You clicked away from Lumi.";
+  if (lockState && lockState.fsOK && !document.fullscreenElement) return "You left full screen.";
+  if (lamp && status && !status.present) return "You got up from your seat.";
+  return "";
+}
+
+let pageLeaving = false;   // a refresh/close counts once, when the page comes back
+window.addEventListener("pagehide", () => { pageLeaving = true; if (lockState) saveLock(true); });
+
 function tickLock() {
-  if (!lockState) return;
-  const left = lockState.endAt - Date.now();
-  if (left <= 0) { finishLock(true); return; }
-  $("lockTime").textContent = fmt(Math.ceil(left / 1000));
-  const next = tasks.find((t) => !t.done);
-  $("lockTask").textContent = next ? `Now: ${next.text}` : "";
-}
-
-function renderStrikes() {
-  if (!lockState) return;
-  const left = lockState.max - lockState.strikes;
-  $("lockStrikes").textContent = "♥".repeat(Math.max(0, left)) + "♡".repeat(Math.max(0, lockState.strikes));
-  $("lockStrikes").title = `${left} chances left`;
-}
-
-function lockStrike(why) {
-  if (!lockState || lockFinishing) return;
+  if (!lockState || lockFinishing || pageLeaving) return;
   const now = Date.now();
-  if (now - lastStrikeAt < 4000) return;          // one slip = one strike
-  lastStrikeAt = now;
-  lockState.strikes++;
+  const dt = Math.min(2000, now - lockLastTick);
+  lockLastTick = now;
+
+  const reason = lockAwayReason();
+  if (reason && !lockState.away) onEscape(reason);
+  else if (!reason && lockState.away) onReturn();
+
+  if (lockState.away) lockState.awayMs += dt;
+  else lockState.doneMs += dt;
+  saveLock(false);
+
+  const left = lockState.needMs - lockState.doneMs;
+  if (left <= 0) { finishLock(true); return; }
+
+  $("lockTime").textContent = fmt(Math.ceil(left / 1000));
+  $("lockScreen").classList.toggle("frozen", lockState.away);
+  $("lockLabel").textContent = lockState.away ? "Frozen · come back to continue" : "Real study time left";
+  $("lockStrikes").textContent = `Escapes: ${lockState.escapes} · Away: ${fmt(lockState.awayMs / 1000)}`;
+  const next = tasks.find((t) => !t.done);
+  $("lockTask").textContent = lockState.away ? (lockState.reason || "") : next ? `Now: ${next.text}` : "";
+}
+
+let lastEscapeAt = 0;
+function onEscape(why) {
+  const now = Date.now();
+  lockState.away = true;
+  lockState.reason = why;
+  // One slip = one escape (e.g. a tab switch fires several browser events, a reload briefly loses focus)
+  if (now - lastEscapeAt < 2500) { saveLock(true); return; }
+  lastEscapeAt = now;
+  lockState.escapes++;
   lockState.events.push({ at: now, why });
-  store.set("lumi.lock", lockState);
+  saveLock(true);
 
   const roast = pickRoast();
   if (lamp) send("ANGRY " + roast.oled);
@@ -1067,13 +1105,16 @@ function lockStrike(why) {
   growl();
   sess.distractions.push({ reason: why, at: now, auto: true });
   logDistraction(/seat/i.test(why) ? "Got up" : /full screen/i.test(why) ? "Left full screen" : "Switched away");
-  log(`Lock-in strike ${lockState.strikes}: ${why}`);
+  log(`Lock-in escape ${lockState.escapes}: ${why} (timer frozen)`);
   if (document.hidden) notify(`Lumi: ${roast.title}`, roast.line);
+  showScold(roast.title, `${roast.line}\n\n${why} The countdown is frozen until you're back${lockState.fsOK ? " in full screen" : ""}${lamp ? " and sitting at your desk" : ""}.`, "Sorry, Lumi. I'm back");
+}
 
-  if (lockState.strikes >= lockState.max) { finishLock(false, why); return; }
-  const chances = lockState.max - lockState.strikes;
-  showScold(roast.title, `${roast.line}\n\n${why} Strike ${lockState.strikes} of ${lockState.max}. ${chances === 1 ? "One more and the lock-in fails." : "Careful now."}`, "Sorry, Lumi. I'm back");
-  renderStrikes();
+function onReturn() {
+  lockState.away = false;
+  lockState.reason = "";
+  saveLock(true);
+  log("Back in the lock-in, the countdown is running again");
 }
 
 function showScold(title, text, btn) {
@@ -1085,7 +1126,7 @@ function showScold(title, text, btn) {
 }
 $("scoldBtn").onclick = async () => {
   $("scold").hidden = true;
-  if (lockState && !document.fullscreenElement) {
+  if (lockState && lockState.fsOK && !document.fullscreenElement) {
     try { await document.documentElement.requestFullscreen(); } catch { /* ignore */ }
   }
 };
@@ -1109,9 +1150,9 @@ function finishLock(ok, why = "") {
   if (!lockState) return;
   lockFinishing = true;
   const ls = lockState;
-  const studiedMin = Math.round((Math.min(Date.now(), ls.endAt) - ls.startAt) / 60000);
+  const doneMin = Math.floor(ls.doneMs / 60000);
   const hist = store.get("lumi.lockins", []);
-  hist.push({ d: dayKey(), min: ls.minutes, ok, strikes: ls.strikes, done: studiedMin });
+  hist.push({ d: dayKey(), min: ls.minutes, ok, escapes: ls.escapes, done: doneMin, awayMin: Math.round(ls.awayMs / 60000) });
   store.set("lumi.lockins", hist.slice(-200));
   lockState = null;
   store.set("lumi.lock", null);
@@ -1119,19 +1160,20 @@ function finishLock(ok, why = "") {
 
   if (lamp) {
     if (ok) send("NOTE LOCK-IN DONE!");
-    else { send("NOTE"); send("ANGRY LOCK-IN FAILED"); }
+    else { send("NOTE"); send("ANGRY YOU GAVE UP?!"); }
   }
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   leaveLockScreen();
 
   if (ok) {
     excite("Lock-in done!", 3000);
-    showScold("YOU DID IT ✦", `You stayed locked in for ${ls.minutes} minute${ls.minutes === 1 ? "" : "s"}` + (ls.strikes ? ` with ${ls.strikes} slip${ls.strikes === 1 ? "" : "s"}.` : " without a single slip!"), "Yay!");
+    const away = ls.awayMs >= 1000 ? ` You were away ${fmt(ls.awayMs / 1000)} and escaped ${ls.escapes} time${ls.escapes === 1 ? "" : "s"}, but the frozen timer made you earn every minute.` : " Not a single escape. Legendary.";
+    showScold("YOU DID IT ✦", `${ls.minutes} minute${ls.minutes === 1 ? "" : "s"} of real study, done.${away}`, "Yay!");
     notify("Lock-in complete ✦", `${ls.minutes} minute${ls.minutes === 1 ? "" : "s"} of real focus.`);
-    log(`Lock-in complete: ${ls.minutes} min, ${ls.strikes} strike(s)`);
+    log(`Lock-in complete: ${ls.minutes} min, ${ls.escapes} escape(s)`);
   } else {
-    showScold("Lock-in failed 💔", `${why ? why + "\n" : ""}You made it ${studiedMin} of ${ls.minutes} minutes.\n\nEven your excuses are tired of you. Take a breath and try again, potato.`, "OK, I'll try again");
-    log(`Lock-in failed after ${studiedMin} min`);
+    showScold("You gave up 💔", `${why ? why + "\n" : ""}You studied ${doneMin} of ${ls.minutes} minutes.\n\nEven your excuses are tired of you. Take a breath and try again, potato.`, "OK, I'll try again");
+    log(`Lock-in given up after ${doneMin} of ${ls.minutes} min`);
   }
   renderLockHistory();
   renderWeek(true);
@@ -1141,36 +1183,33 @@ function finishLock(ok, why = "") {
 function renderLockHistory() {
   const hist = store.get("lumi.lockins", []);
   $("lockStats").textContent = `${hist.filter((h) => h.ok).length} done`;
-  $("lockHistory").innerHTML = hist.slice(-4).reverse().map((h) =>
-    h.ok
-      ? `<li><b class="ok">✓</b> ${h.min} min locked in · ${h.strikes} strike${h.strikes === 1 ? "" : "s"} · ${h.d}</li>`
-      : `<li><b class="fail">✗</b> failed after ${h.done} of ${h.min} min · ${h.d}</li>`).join("");
+  $("lockHistory").innerHTML = hist.slice(-4).reverse().map((h) => {
+    const esc = h.escapes ?? h.strikes ?? 0;
+    return h.ok
+      ? `<li><b class="ok">✓</b> ${h.min} min locked in · ${esc} escape${esc === 1 ? "" : "s"} · ${h.d}</li>`
+      : `<li><b class="fail">✗</b> gave up after ${h.done} of ${h.min} min · ${h.d}</li>`;
+  }).join("");
 }
 
-// Catching slips
-document.addEventListener("visibilitychange", () => {
-  if (lockState && document.hidden) lockStrike("You switched to another tab or app.");
-});
-window.addEventListener("blur", () => {
-  if (!lockState) return;
-  setTimeout(() => { if (lockState && !document.hasFocus()) lockStrike("You clicked away from Lumi."); }, 400);
-});
-document.addEventListener("fullscreenchange", () => {
-  if (lockState && !document.fullscreenElement && !lockFinishing) lockStrike("You left full screen.");
-});
+// Catch escapes the moment they happen (the 250 ms tick also checks)
+document.addEventListener("visibilitychange", () => { if (lockState) tickLock(); });
+window.addEventListener("blur", () => { if (lockState) setTimeout(tickLock, 300); });
+window.addEventListener("focus", () => { if (lockState) tickLock(); });
+document.addEventListener("fullscreenchange", () => { if (lockState) tickLock(); });
 window.addEventListener("beforeunload", (e) => {
-  if (lockState) { e.preventDefault(); e.returnValue = ""; }
+  if (lockState) { saveLock(true); e.preventDefault(); e.returnValue = ""; }
 });
 
-// Give up (on purpose, by typing it)
+// Give up (on purpose, by typing it). Quotes, small letters and extra spaces are fine.
 $("giveUpLink").onclick = () => { $("giveUpForm").hidden = false; $("giveUpLink").hidden = true; $("giveUpInput").focus(); };
 $("giveUpForm").onsubmit = (e) => {
   e.preventDefault();
-  if ($("giveUpInput").value.trim().toUpperCase() === "I GIVE UP") {
+  const typed = $("giveUpInput").value.toUpperCase().replace(/[^A-Z ]/g, "").replace(/\s+/g, " ").trim();
+  if (typed === "I GIVE UP") {
     $("giveUpInput").value = "";
-    finishLock(false, "You gave up.");
+    finishLock(false, "You typed I GIVE UP.");
   } else {
-    toast('Type exactly: I GIVE UP');
+    toast("To quit, type: I GIVE UP");
   }
 };
 $("lockTaskForm").onsubmit = (e) => {
@@ -1183,12 +1222,12 @@ $("lockTaskForm").onsubmit = (e) => {
   toast("Task saved. Back to work ♡");
 };
 
-// Session recovery: a refresh doesn't end the lock-in (but it counts as a slip)
+// Session recovery: a refresh or closed tab doesn't end the lock-in. It just froze the timer.
 function resumeLockIfNeeded() {
   if (!lockState) return;
+  lockState.away = false;
   enterLockScreen();
-  lockStrike("You refreshed or closed the page.");
-  if (lockState && Date.now() >= lockState.endAt) finishLock(true);
+  onEscape("You refreshed or closed the page.");
 }
 
 // =========================================================

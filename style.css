@@ -358,7 +358,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
 .toast {
   position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
   background: var(--bg-2); color: var(--ink); border: 1px solid var(--edge-2); padding: 12px 18px; border-radius: 16px;
-  box-shadow: 0 20px 40px -20px #000; transition: all .3s; font-weight: 700; z-index: 20; max-width: 90vw;
+  box-shadow: 0 20px 40px -20px #000; transition: all .3s; font-weight: 700; z-index: 80; max-width: 90vw;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .focus-exit { display: none; }
@@ -501,3 +501,8 @@ body.focus .focus-exit { display: block; position: fixed; bottom: 18px; left: 0;
 .scold-box.happy .angry-face i::after { clip-path: none; background: transparent; }
 .scold-box.happy .angry-face i::before { top: 10px; }
 .scold-box.happy h2 { color: var(--mint); }
+
+.strikes { font-size: 15px; letter-spacing: 0; color: var(--mist); font-weight: 700; }
+.lock-screen.frozen .lock-time { color: var(--danger); opacity: .75; }
+.lock-screen.frozen .lock-label { color: var(--danger); }
+.lock-screen.frozen .lock-task { color: var(--danger); }
