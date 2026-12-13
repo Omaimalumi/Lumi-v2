@@ -108,7 +108,7 @@
         <h2>Hardcore Lock-in 🔒</h2>
         <span class="badge" id="lockStats">0 done</span>
       </div>
-      <p class="muted">Full screen, no way out until time's up. Switch tabs, leave full screen or get up from your seat and Lumi gets <b>angry</b>. 3 strikes and the lock-in fails.</p>
+      <p class="muted">Full screen, no way out until you've really studied the full time. Switch tabs, leave full screen or get up and the countdown <b>freezes</b> while Lumi roasts you. The only way out early is typing <b>I GIVE UP</b>.</p>
       <div class="setting">
         <span>Lock me in for</span>
         <div class="chips" id="lockChips">
@@ -352,7 +352,7 @@
   <div class="lock-main">
     <div class="lock-oled-slot" id="lockOledSlot"></div>
     <div class="lock-count">
-      <div class="lock-label">Time left</div>
+      <div class="lock-label" id="lockLabel">Real study time left</div>
       <div class="lock-time" id="lockTime">25:00</div>
       <div class="lock-task" id="lockTask"></div>
     </div>
@@ -367,7 +367,7 @@
   <div class="lock-bottom">
     <button class="link faint" id="giveUpLink">Give up…</button>
     <form class="row giveup" id="giveUpForm" hidden>
-      <input class="input" id="giveUpInput" placeholder='Type "I GIVE UP" to quit' autocomplete="off">
+      <input class="input" id="giveUpInput" placeholder="Type I GIVE UP to quit" autocomplete="off">
       <button class="btn small danger">Quit</button>
     </form>
   </div>
