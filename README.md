@@ -1,6 +1,6 @@
-# Lumi V2 ✦ the study buddy that notices you
+# Lumi V2 ✦ the mini desk robot that studies with you
 
-Lumi sits on your desk and watches for you with an ultrasonic sensor. Sit down and it starts
+Lumi is a mini robot that sits on your table: a study buddy that watches for you with an ultrasonic sensor. Sit down and it starts
 timing by itself. Get up and it pauses (time away never counts) and makes a sad face until you
 come back. An AI study buddy quizzes you on your own notes, finds your weak spots and sends them
 to Lumi's screen.
@@ -19,7 +19,7 @@ to Lumi's screen.
 - **Daily goal** with heart eyes and a tune, **records** saved through power loss
 - **Two-way USB** (JSON status + commands), **demo mode** and **practice mode** so the demo never fails
 - **Lumi's own quiz grader**, trained on Adaption, with Gemini and a basic checker as fallbacks
-- **Hardcore Lock-in:** full screen, no exit until time's up. Switching tabs, leaving full screen, clicking away or getting up from your seat makes Lumi **angry** (angry eyes, shaking, growl) and costs a strike. 3 strikes and it fails. Refreshing doesn't escape it.
+- **Hardcore Lock-in:** full screen until you've really studied the full time. Switching tabs, clicking away or getting up **freezes the countdown** while Lumi **roasts you** (angry eyes, growl, roasts that get worse with every escape). It starts again by itself when you're back. Refreshing doesn't escape it, and the only way out early is typing I GIVE UP.
 - **Deadlines & exam countdown** with an AI revision plan, reminders on Lumi's screen the day before
 - **Spaced-repetition flashcards** (save AI flashcards to a deck, review them right before you'd forget)
 - **Lumi remembers weak topics across days** and brings them back in later quizzes
@@ -38,10 +38,10 @@ npm start
 Open **http://localhost:8787**.
 
 - **No Gemini key?** Leave `AI_API_KEY` empty: practice mode gives clearly labelled pretend answers.
-- **No lamp?** Press **Try demo**: a pretend Lumi running 20× faster. Press **Sit down** or the **S** key.
+- **No Lumi hardware?** Press **Try demo**: a pretend Lumi running 20× faster. Press **Sit down** or the **S** key.
 - **Lumi's own grader:** put the endpoint of your Adaption-trained model in `GRADER_*` in `.env`.
 
-## The lamp
+## The hardware
 
 `arduino/lumi/lumi.ino` on an Arduino Uno R3. Libraries: Adafruit SSD1306, Adafruit GFX.
 
