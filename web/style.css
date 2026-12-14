@@ -38,11 +38,6 @@ html[data-theme=leopard] {
   --panel: rgba(255, 231, 205, .06); --edge: rgba(255, 225, 190, .12);
   --sky: linear-gradient(rgba(27, 17, 12, .86), rgba(20, 12, 8, .94)), url(themes/leopard.jpg) center/460px repeat, #1b110c;
 }
-html[data-theme=bike] {
-  --bg: #0f1012; --bg-2: #17181b; --accent: #ff6b4a; --accent-deep: #c4442a; --rose: #ffb199;
-  --grad: linear-gradient(135deg, #ff8a65, #ffcc80); --mist: #b2b4ba; --faint: #85878e; --on-accent: #fff;
-  --sky: linear-gradient(rgba(12, 12, 14, .8), rgba(12, 12, 14, .93)), url(themes/superbike.jpg) center/cover fixed, #0f1012;
-}
 html[data-theme=cat] {
   --bg: #fafafa; --bg-2: #fff; --ink: #161616; --mist: #555; --faint: #888;
   --panel: #fff; --panel-2: #f3f3f3; --edge: rgba(0, 0, 0, .08); --edge-2: rgba(0, 0, 0, .16);
@@ -50,18 +45,51 @@ html[data-theme=cat] {
   --mint: #2f9e6b; --danger: #d04b4b; --honey: #b07a1e;
   --sky: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cg fill='%23000' opacity='.05'%3E%3Cellipse cx='40' cy='48' rx='9' ry='8'/%3E%3Ccircle cx='29' cy='36' r='3.6'/%3E%3Ccircle cx='36' cy='30' r='3.6'/%3E%3Ccircle cx='45' cy='30' r='3.6'/%3E%3Ccircle cx='52' cy='36' r='3.6'/%3E%3Cellipse cx='104' cy='112' rx='9' ry='8'/%3E%3Ccircle cx='93' cy='100' r='3.6'/%3E%3Ccircle cx='100' cy='94' r='3.6'/%3E%3Ccircle cx='109' cy='94' r='3.6'/%3E%3Ccircle cx='116' cy='100' r='3.6'/%3E%3C/g%3E%3C/svg%3E"), #fafafa;
 }
-html[data-theme=sunflower] {
-  --bg: #fff8e6; --bg-2: #fffdf6; --ink: #3a2a10; --mist: #7b6640; --faint: #a08a62;
-  --panel: rgba(255, 255, 255, .75); --panel-2: #fff3d1; --edge: rgba(120, 80, 0, .12); --edge-2: rgba(120, 80, 0, .22);
-  --accent: #e0a100; --accent-deep: #a87400; --rose: #f08a3c; --grad: linear-gradient(135deg, #ffcf3d, #ff9f43);
-  --on-accent: #3a2a10; --mint: #4c9a5f; --danger: #d0533c;
-  --sky: radial-gradient(900px 500px at 0% 0%, #ffe7a3, transparent 60%), radial-gradient(800px 500px at 100% 0%, #ffd9b0, transparent 60%), #fff8e6;
+
+html[data-theme=cyber] {
+  --bg: #07070f; --bg-2: #0e0e1c; --ink: #eaf6ff; --mist: #9fb3c8; --faint: #6f7f95;
+  --accent: #00e5ff; --accent-deep: #0099b3; --rose: #ff2bd6; --honey: #ffe66d; --mint: #39ffb0; --danger: #ff4f8b;
+  --panel: rgba(0, 229, 255, .05); --panel-2: rgba(255, 43, 214, .07); --edge: rgba(0, 229, 255, .18); --edge-2: rgba(255, 43, 214, .3);
+  --grad: linear-gradient(135deg, #00e5ff, #ff2bd6); --on-accent: #07070f;
+  --sky: radial-gradient(800px 400px at 0% 0%, rgba(0, 229, 255, .18), transparent 60%),
+         radial-gradient(800px 400px at 100% 100%, rgba(255, 43, 214, .16), transparent 60%),
+         repeating-linear-gradient(0deg, rgba(0, 229, 255, .05) 0 1px, transparent 1px 40px),
+         repeating-linear-gradient(90deg, rgba(255, 43, 214, .05) 0 1px, transparent 1px 40px), #07070f;
 }
-html[data-theme=web] {
-  --bg: #121315; --bg-2: #1a1b1e; --accent: #c9ccd6; --accent-deep: #8d919c; --rose: #e36f7d;
-  --grad: linear-gradient(135deg, #e2e4ea, #9ea3b0); --mist: #a6a9b2; --faint: #7b7e86;
-  --sky: repeating-radial-gradient(circle at 50% -20%, transparent 0 58px, rgba(255, 255, 255, .035) 59px 60px),
-         repeating-conic-gradient(from 0deg at 50% -20%, transparent 0 14deg, rgba(255, 255, 255, .03) 14deg 14.4deg), #121315;
+html[data-theme=cozy] {
+  --bg: #f4ebdd; --bg-2: #fbf6ee; --ink: #3b2a1e; --mist: #7a5f4a; --faint: #a08670;
+  --panel: rgba(255, 250, 242, .78); --panel-2: #efe2cf; --edge: rgba(90, 55, 25, .12); --edge-2: rgba(90, 55, 25, .22);
+  --accent: #8b5e3c; --accent-deep: #5e3d24; --rose: #c07a52; --honey: #b8862f; --mint: #5f8f5a; --danger: #b9533f;
+  --grad: linear-gradient(135deg, #c99a6b, #8b5e3c); --on-accent: #fffaf2;
+  --sky: radial-gradient(900px 500px at 0% 0%, #fbeed9, transparent 60%), radial-gradient(800px 500px at 100% 0%, #ead7bd, transparent 60%), #f4ebdd;
+}
+html[data-theme=forest] {
+  --bg: #0d1712; --bg-2: #132219; --ink: #eef5ea; --mist: #a9bda8; --faint: #7f957f;
+  --accent: #8fd19e; --accent-deep: #4f9a64; --rose: #d9c27a; --honey: #e3c77d; --mint: #9be3a8; --danger: #e59a86;
+  --panel: rgba(190, 255, 200, .05); --edge: rgba(190, 255, 200, .1);
+  --grad: linear-gradient(135deg, #a8e0b1, #5fa877); --on-accent: #0d1712;
+  --sky: radial-gradient(1000px 600px at 10% -10%, #1f3a29, transparent 60%), radial-gradient(800px 500px at 110% 20%, #2a3a1d, transparent 60%), #0d1712;
+}
+html[data-theme=ocean] {
+  --bg: #061c26; --bg-2: #0b2733; --ink: #eafaff; --mist: #9cc3cf; --faint: #6f97a4;
+  --accent: #5fd4e0; --accent-deep: #2b9bb0; --rose: #7fb7ff; --honey: #ffd9a0; --mint: #7fe8c8; --danger: #ff9aa2;
+  --panel: rgba(120, 230, 255, .05); --edge: rgba(120, 230, 255, .12);
+  --grad: linear-gradient(135deg, #74e0e6, #5a9bff); --on-accent: #061c26;
+  --sky: radial-gradient(1000px 600px at 0% 0%, #0f4256, transparent 60%), radial-gradient(900px 500px at 100% 100%, #123a6b, transparent 60%), #061c26;
+}
+html[data-theme=kawaii] {
+  --bg: #fff1f6; --bg-2: #fffafc; --ink: #4a2236; --mist: #8a5a72; --faint: #b08aa0;
+  --panel: rgba(255, 255, 255, .8); --panel-2: #ffe3ee; --edge: rgba(200, 80, 140, .14); --edge-2: rgba(200, 80, 140, .26);
+  --accent: #ff6fae; --accent-deep: #d94a8c; --rose: #b18cff; --honey: #e0a13a; --mint: #3fb38a; --danger: #e5527a;
+  --grad: linear-gradient(135deg, #ffb3d1, #c9a7ff); --on-accent: #4a2236;
+  --sky: radial-gradient(circle at 20px 20px, rgba(255, 111, 174, .12) 3px, transparent 4px) 0 0/40px 40px,
+         radial-gradient(900px 500px at 100% 0%, #f3e3ff, transparent 60%), #fff1f6;
+}
+html[data-theme=midnight] {
+  --bg: #000; --bg-2: #0c0c0c; --ink: #f2f2f2; --mist: #a3a3a3; --faint: #737373;
+  --panel: rgba(255, 255, 255, .04); --panel-2: rgba(255, 255, 255, .07); --edge: rgba(255, 255, 255, .1); --edge-2: rgba(255, 255, 255, .18);
+  --accent: #ffffff; --accent-deep: #bdbdbd; --rose: #d4d4d4; --grad: linear-gradient(135deg, #ffffff, #bdbdbd); --on-accent: #000;
+  --sky: #000;
 }
 
 /* ---------- Base ---------- */
@@ -508,3 +536,5 @@ body.focus .focus-exit { display: block; position: fixed; bottom: 18px; left: 0;
 .lock-screen.frozen .lock-task { color: var(--danger); }
 
 .lock-right { display: flex; align-items: center; gap: 12px; }
+
+.persona { margin-bottom: 12px; }

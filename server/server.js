@@ -20,11 +20,18 @@ const AI_MODEL = process.env.AI_MODEL || "gemini-2.5-flash";
 const AI_BASE_URL = (process.env.AI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta/openai").replace(/\/+$/, "");
 const AI_FALLBACK_MODEL = (process.env.AI_FALLBACK_MODEL || "").trim();
 const GRADER_BASE_URL = (process.env.GRADER_BASE_URL || "").replace(/\/+$/, "");
-const GRADER_API_KEY = (process.env.GRADER_API_KEY || "").trim();
+const ADAPTION_API_KEY = (process.env.ADAPTION_API_KEY || "").trim();
+const ADAPTION_MODEL = (process.env.ADAPTION_MODEL || "gemma-4-26b-a4b-it").trim();
+const ADAPTION_URL = (process.env.ADAPTION_URL || "https://api.prod.adaptionlabs.ai/api/v1/responses").trim();
+const GRADER_API_KEY = (process.env.GRADER_API_KEY || "").trim() || ADAPTION_API_KEY;
 const GRADER_MODEL = (process.env.GRADER_MODEL || "").trim();
-// Practice mode is on whenever there's no key (PRACTICE_MODE=1 just documents it)
-const PRACTICE = !AI_API_KEY;
-const GRADER_ON = Boolean(GRADER_BASE_URL && GRADER_MODEL);
+const USE_ADAPTION = !AI_API_KEY && Boolean(ADAPTION_API_KEY);
+const PRACTICE = !AI_API_KEY && !ADAPTION_API_KEY;
+const AI_NAME = USE_ADAPTION ? "Adaption" : "Gemini";
+const AI_LABEL = USE_ADAPTION ? `Adaption (${ADAPTION_MODEL})` : AI_MODEL;
+const GRADER_URL = (process.env.GRADER_URL || "").trim();
+const GRADER_ON = Boolean(GRADER_URL || (GRADER_BASE_URL && GRADER_MODEL));
+const GRADER_KIND = !GRADER_ON ? "" : /student_answer_grader|84312aef/i.test(GRADER_MODEL) || !GRADER_MODEL ? "lumi-model" : "adaption";
 
 const DATA_DIR = path.join(__dirname, "data");
 const COURSE_DIR = path.join(DATA_DIR, "courses");
@@ -174,13 +181,38 @@ async function chatCompletion({ baseUrl, apiKey, model, messages, temperature = 
   }
 }
 
+async function askAdaption(messages, { temperature = 0.4, timeoutMs = 45000 } = {}) {
+  const instructions = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
+  const input = messages.filter((m) => m.role !== "system")
+    .map((m) => (m.role === "assistant" ? `Lumi: ${m.content}` : m.content)).join("\n\n");
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(ADAPTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${ADAPTION_API_KEY}` },
+      body: JSON.stringify({ model: ADAPTION_MODEL, input, ...(instructions ? { instructions } : {}), temperature }),
+      signal: ctrl.signal,
+    });
+    const text = await res.text();
+    if (!res.ok) throw new Error(`Adaption error ${res.status}: ${text.slice(0, 200)}`);
+    return responseText(JSON.parse(text)).trim();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function askGemini(messages, opts = {}) {
+  if (USE_ADAPTION) return askAdaption(messages, opts);
   try {
     return await chatCompletion({ baseUrl: AI_BASE_URL, apiKey: AI_API_KEY, model: AI_MODEL, messages, ...opts });
   } catch (err) {
     if (AI_FALLBACK_MODEL) {
-      return await chatCompletion({ baseUrl: AI_BASE_URL, apiKey: AI_API_KEY, model: AI_FALLBACK_MODEL, messages, ...opts });
+      try {
+        return await chatCompletion({ baseUrl: AI_BASE_URL, apiKey: AI_API_KEY, model: AI_FALLBACK_MODEL, messages, ...opts });
+      } catch { /* try Adaption below */ }
     }
+    if (ADAPTION_API_KEY) return askAdaption(messages, opts);   // Gemini busy or out of quota
     throw err;
   }
 }
@@ -295,8 +327,12 @@ function basicGrade(answer, studentAnswer) {
   const hit = want.filter((w) => got.has(w) || [...got].some((g) => g.length > 4 && (g.startsWith(w.slice(0, 5)) || w.startsWith(g.slice(0, 5))))).length;
   const ratio = hit / want.length;
   const verdict = ratio >= 0.6 ? "correct" : ratio >= 0.3 ? "partly" : "wrong";
-  const feedback = verdict === "correct" ? "Nice, that matches your notes." : `The answer is: ${answer}`;
-  return { verdict, feedback };
+  const feedback = verdict === "correct" ? "Nice, that matches your notes."
+    : verdict === "partly" ? "You're on the right track, but something important is missing." : "Not quite yet.";
+  // Hint without giving it away: the first letters of the key word
+  const key = want.sort((a, b) => b.length - a.length)[0] || "";
+  const hint = verdict === "correct" || !key ? "" : `The key word starts with "${key.slice(0, Math.min(3, Math.ceil(key.length / 3)))}…" (${key.length} letters).`;
+  return { verdict, feedback, hint, confidence: verdict === "partly" ? "low" : "high" };
 }
 
 // ===================================================================
@@ -307,8 +343,9 @@ app.get("/api/health", (req, res) => {
   res.json({
     ok: true,
     mode: PRACTICE ? "practice" : "ai",
-    model: PRACTICE ? null : AI_MODEL,
-    grader: GRADER_ON ? "lumi-model" : PRACTICE ? "basic" : "gemini",
+    provider: PRACTICE ? null : AI_NAME,
+    model: PRACTICE ? null : (USE_ADAPTION ? ADAPTION_MODEL : AI_MODEL),
+    grader: GRADER_ON ? GRADER_KIND : PRACTICE ? "basic" : USE_ADAPTION ? "adaption" : "gemini",
     courses: loadCourses().length,
   });
 });
@@ -414,15 +451,70 @@ app.post("/api/quiz/question", async (req, res) => {
 });
 
 // ---- Quiz grading: Lumi's own model -> Gemini -> basic checker ----
+// Same output format Lumi's own grader is trained on (Adaption dataset)
 const GRADER_PROMPT =
   "You grade a student's quiz answer. Reply ONLY with JSON: " +
-  '{"verdict": "correct" | "partly" | "wrong", "feedback": "one short, kind sentence"}. ' +
-  "Accept answers with the same meaning even if worded differently or with small typos.";
+  '{"verdict": "correct" | "partly" | "wrong", "feedback": "one short, kind sentence that explains the specific mistake", ' +
+  '"hint": "one short hint that helps them try again WITHOUT giving the answer away", "confidence": "high" | "low"}. ' +
+  "Accept answers with the same meaning even if worded differently or with small typos; don't give credit for keywords alone. " +
+  '"partly" = main idea there but something important missing (also: right number with wrong unit, right method with an arithmetic slip). ' +
+  "Never reveal the correct answer in feedback or hint. Set confidence to low if the answer is ambiguous.";
+
+function responseText(data) {
+  if (typeof data.output_text === "string") return data.output_text;
+  if (Array.isArray(data.output)) {
+    return data.output.flatMap((o) => (Array.isArray(o.content) ? o.content : []))
+      .map((c) => c.text || "").join("");
+  }
+  return "";
+}
+async function callGraderUrl(prompt) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 30000);
+  try {
+    const res = await fetch(GRADER_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${GRADER_API_KEY}` },
+      body: JSON.stringify(GRADER_MODEL ? { model: GRADER_MODEL, input: prompt, instructions: GRADER_STYLE } : { prompt }),
+      signal: ctrl.signal,
+    });
+    const text = await res.text();
+    if (!res.ok) throw new Error(`Grader error ${res.status}: ${text.slice(0, 200)}`);
+    let g = parseJson(text);
+    if (!g.verdict) { const t = responseText(g); if (t) g = parseJson(t); }
+    if (!g.verdict && g.result) g = g.result;
+    if (!g.verdict) throw new Error("Grader reply had no verdict");
+    return g;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const GRADER_EXAMPLES = [
+  ["Question: What is the powerhouse of the cell? Reference Answer: The mitochondria Student Answer: Mitochondria produce most of the cell's ATP",
+   "{\"verdict\": \"correct\", \"feedback\": \"Exactly, and you even said why: they make ATP.\", \"hint\": \"\", \"confidence\": \"high\"}"],
+  ["Question: What is photosynthesis? Reference Answer: Plants using light energy to turn carbon dioxide and water into glucose and oxygen Student Answer: plants use sunlight to make food",
+   "{\"verdict\": \"partly\", \"feedback\": \"Good start! Add what goes in and what comes out.\", \"hint\": \"Which gas and which liquid does the plant use?\", \"confidence\": \"high\"}"],
+  ["Question: What is the unit of electric current? Reference Answer: Ampere Student Answer: volt",
+   "{\"verdict\": \"wrong\", \"feedback\": \"Volts measure voltage, not current.\", \"hint\": \"It's named after André-Marie Ampère.\", \"confidence\": \"high\"}"],
+  ["Question: A car travels 100 m in 20 s. What is its speed? Reference Answer: 5 m/s Student Answer: 5 km/h",
+   "{\"verdict\": \"partly\", \"feedback\": \"Right number, wrong unit: metres and seconds give m/s.\", \"hint\": \"Look at the units in the question.\", \"confidence\": \"high\"}"],
+  ["Question: What is cognitive dissonance? Reference Answer: The discomfort of holding conflicting beliefs or acting against your beliefs Student Answer: feeling confused",
+   "{\"verdict\": \"wrong\", \"feedback\": \"It's more specific than confusion.\", \"hint\": \"Think about acting against what you believe.\", \"confidence\": \"high\"}"],
+];
+const GRADER_STYLE = GRADER_PROMPT +
+  "\n\nGrade in the same style as these examples from the training dataset:\n" +
+  GRADER_EXAMPLES.map(([p, g]) => `${p}\n${g}`).join("\n\n");
 
 function normalizeGrade(g) {
   const v = String(g.verdict || "").toLowerCase();
   const verdict = v.startsWith("corr") ? "correct" : v.startsWith("part") ? "partly" : "wrong";
-  return { verdict, feedback: String(g.feedback || "").slice(0, 400) };
+  return {
+    verdict,
+    feedback: String(g.feedback || "").slice(0, 400),
+    hint: verdict === "correct" ? "" : String(g.hint || "").slice(0, 300),
+    confidence: String(g.confidence || "high").toLowerCase().startsWith("low") ? "low" : "high",
+  };
 }
 
 app.post("/api/quiz/grade", async (req, res) => {
@@ -431,14 +523,15 @@ app.post("/api/quiz/grade", async (req, res) => {
 
   if (GRADER_ON) {
     try {
-      const reply = await chatCompletion({
+      const prompt = `Question: ${question} Reference Answer: ${answer} Student Answer: ${studentAnswer}`;
+      const g = normalizeGrade(GRADER_URL ? await callGraderUrl(prompt) : parseJson(await chatCompletion({
         baseUrl: GRADER_BASE_URL, apiKey: GRADER_API_KEY, model: GRADER_MODEL,
-        messages: [{ role: "system", content: GRADER_PROMPT }, { role: "user", content: userMsg }],
-        temperature: 0, timeoutMs: 15000,
-      });
-      const g = normalizeGrade(parseJson(reply));
-      return res.json({ ...g, correctAnswer: answer, topic, gradedBy: "lumi-model" });
-    } catch { /* fall through to Gemini */ }
+        messages: [{ role: "user", content: prompt }], temperature: 0, timeoutMs: 15000,
+      })));
+      return res.json({ ...g, correctAnswer: answer, topic, gradedBy: GRADER_KIND, graderModel: GRADER_MODEL });
+    } catch (err) {
+      console.log("  Grader on Adaption failed, using the backup checker: " + err.message);
+    }
   }
 
   if (!PRACTICE) {
@@ -448,7 +541,7 @@ app.post("/api/quiz/grade", async (req, res) => {
         { role: "user", content: userMsg },
       ], { temperature: 0, timeoutMs: 20000 });
       const g = normalizeGrade(parseJson(reply));
-      return res.json({ ...g, correctAnswer: answer, topic, gradedBy: "gemini" });
+      return res.json({ ...g, correctAnswer: answer, topic, gradedBy: USE_ADAPTION ? "adaption" : "gemini", graderModel: USE_ADAPTION ? ADAPTION_MODEL : "" });
     } catch { /* fall through to basic */ }
   }
 
@@ -509,6 +602,6 @@ app.post("/api/report", async (req, res) => {
 // ===================================================================
 app.listen(PORT, "127.0.0.1", () => {
   console.log(`\n  Lumi is running:  http://localhost:${PORT}`);
-  console.log(`  AI: ${PRACTICE ? "Practice mode (no key)" : AI_MODEL}`);
-  console.log(`  Quiz grader: ${GRADER_ON ? "Lumi's own model (" + GRADER_MODEL + ")" : PRACTICE ? "basic checker" : "Gemini"}\n`);
+  console.log(`  AI: ${PRACTICE ? "Practice mode (no key)" : AI_LABEL}`);
+  console.log(`  Quiz grader: ${GRADER_ON ? (GRADER_KIND === "adaption" ? "Adaption (" + GRADER_MODEL + ") with Lumi's dataset examples" : "Lumi's own model (" + (GRADER_MODEL || "Adaption") + ")") : PRACTICE ? "basic checker" : AI_NAME}\n`);
 });

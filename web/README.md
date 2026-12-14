@@ -56,10 +56,10 @@ Close the Arduino Serial Monitor before pressing **Connect Lumi** in the page.
 
 ## USB protocol (115200 baud, one line each)
 
-**Lumi → page:** `{"t":"status", "state", "present", "dist", "session", "today", "goal", "goalPct", "sessions", "total", "best", "work", "breakDue", "muted", "clock", "focusMin", "breakMin", "ram"}`,
+**Lumi → page:** `{"t":"status", "state", "present", "dist", "session", "today", "goal", "goalPct", "sessions", "total", "best", "work", "breakDue", "muted", "clock", "focusMin", "breakMin", "near", "ram"}`,
 events like `{"t":"event","e":"break"}`, and acks `{"t":"ack","cmd":"GOAL"}`.
 
-**Page → Lumi:** `GOAL <min>` · `FOCUS <min>` · `BREAKLEN <min>` · `TIME HH:MM:SS` · `NOTE <text>` · `ANGRY <text>` · `RESET` · `MUTE` · `UNMUTE` · `BEEP` · `BREAK` · `STATUS`
+**Page → Lumi:** `GOAL <min>` · `FOCUS <min>` · `BREAKLEN <min>` · `TIME HH:MM:SS` · `NOTE <text>` · `ANGRY <text>` · `LOCK <seconds> R|F` · `LOCK OFF` · `RESET` · `MUTE` · `UNMUTE` · `BEEP` · `BREAK` · `STATUS`
 
 ## How the AI is used
 
@@ -74,8 +74,9 @@ An AI problem never stops a study session: every AI feature has a simple fallbac
 
 ## Themes
 
-Lumi, Starry night, Leopard, Superbike, Cat, Sunflower, Midnight web. The picture themes use
-images in `web/themes/` (`starry-night.jpg`, `leopard.jpg`, `superbike.jpg`).
+Lavender Dream (default), Cyberpunk, Cozy Study, Forest Focus, Ocean Breeze, Kawaii, Midnight, Starry night,
+Leopard and Cat. Themes only change the look, never the features. **Lumi's mood** sets how Lumi roasts you in a
+lock-in: Savage (food insults that get worse with every escape), Sweet or Strict teacher.
 
 ## How it was built
 

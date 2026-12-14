@@ -5,7 +5,9 @@
   "description": "Lumi V2 - a desk study buddy that notices you, with an AI study partner",
   "scripts": {
     "start": "node server/server.js",
-    "dev": "node --watch server/server.js"
+    "dev": "node --watch server/server.js",
+    "test-grader": "node server/test-grader.js",
+    "check-adaption": "node server/check-adaption.js"
   },
   "engines": {
     "node": ">=20.12"

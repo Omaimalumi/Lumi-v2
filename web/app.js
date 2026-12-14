@@ -1,7 +1,7 @@
 "use strict";
 // =========================================================
 // Lumi V2 web app
-// Talks to the lamp over Web Serial (JSON lines), or to a pretend lamp in demo mode,
+// Talks to Lumi over Web Serial (JSON lines), or to a pretend Lumi in demo mode,
 // and to the study server (/api/...) for notes, the study buddy, quizzes and reports.
 // =========================================================
 
@@ -12,8 +12,8 @@ const store = {
 };
 
 // ---------------- State ----------------
-let status = null;            // latest status from the lamp
-let lamp = null;              // { kind: "serial" | "demo", send(cmd) }
+let status = null;            // latest status from Lumi
+let device = null;              // { kind: "serial" | "demo", send(cmd) }
 let health = null;            // study server info
 let courses = [];
 const sess = { pauses: 0, quiz: [], distractions: [] };
@@ -70,18 +70,21 @@ function banner(msg) {
   $("banner").hidden = !msg;
   $("banner").textContent = msg || "";
 }
-function needLamp() {
-  if (lamp) return false;
+function needLumi() {
+  if (device) return false;
   toast("Connect Lumi or press Try demo first ♡");
   return true;
 }
 function send(cmd) {
-  if (!lamp) return;
-  lamp.send(cmd);
+  if (!device) return;
+  device.send(cmd);
 }
 
 // ---------------- Theme ----------------
+const THEMES = ["lumi", "cyber", "cozy", "forest", "ocean", "kawaii", "midnight", "starry", "leopard", "cat"];
 function setTheme(t) {
+  if (t === "web") t = "midnight";
+  if (!THEMES.includes(t)) t = "lumi";
   document.documentElement.dataset.theme = t;
   $("themeSelect").value = t;
   store.set("lumi.theme", t);
@@ -102,7 +105,7 @@ function renderQuickStart() {
 $("qsHide").onclick = () => { $("quickstart").hidden = true; store.set("lumi.qsHidden", true); };
 
 // =========================================================
-// Lamp connection: Web Serial
+// Connecting to Lumi: Web Serial
 // =========================================================
 let port = null, reader = null, writer = null, pipeDone = null, lastTimeSent = 0;
 
@@ -114,9 +117,9 @@ async function connectSerial() {
     const enc = new TextEncoderStream();
     enc.readable.pipeTo(port.writable).catch(() => {});
     writer = enc.writable.getWriter();
-    if (lamp && lamp.kind === "demo") stopDemo();
-    lamp = { kind: "serial", send: (c) => writer && writer.write(c + "\n").catch(() => {}) };
-    onLampConnected("Connected to Lumi");
+    if (device && device.kind === "demo") stopDemo();
+    device = { kind: "serial", send: (c) => writer && writer.write(c + "\n").catch(() => {}) };
+    onLumiConnected("Connected to Lumi");
     setTimeout(() => syncTime(true), 2500);   // the Uno restarts when the port opens
     readSerial().then(disconnectSerial);
   } catch (err) {
@@ -152,13 +155,13 @@ async function disconnectSerial() {
   try { if (pipeDone) await pipeDone; } catch { /* ignore */ }
   try { if (writer) { await writer.close(); writer.releaseLock(); } } catch { /* ignore */ }
   try { if (port) await port.close(); } catch { /* ignore */ }
-  const wasSerial = lamp && lamp.kind === "serial";
+  const wasSerial = device && device.kind === "serial";
   port = reader = writer = null;
-  if (wasSerial) { lamp = null; onLampDisconnected(); }
+  if (wasSerial) { device = null; onLumiDisconnected(); }
 }
 
 function syncTime(force) {
-  if (!lamp) return;
+  if (!device) return;
   const now = Date.now();
   if (!force && now - lastTimeSent < 5000) return;
   lastTimeSent = now;
@@ -166,19 +169,19 @@ function syncTime(force) {
   send(`TIME ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`);
 }
 
-function onLampConnected(msg) {
+function onLumiConnected(msg) {
   banner("");
   log(msg);
   markStep("connect");
   askNotifications();
-  $("connectBtn").textContent = lamp.kind === "serial" ? "Disconnect" : "Connect Lumi";
-  $("demoBtn").textContent = lamp.kind === "demo" ? "Stop demo" : "Try demo";
-  $("sitBtn").hidden = lamp.kind !== "demo";
+  $("connectBtn").textContent = device.kind === "serial" ? "Disconnect" : "Connect Lumi";
+  $("demoBtn").textContent = device.kind === "demo" ? "Stop demo" : "Try demo";
+  $("sitBtn").hidden = device.kind !== "demo";
   $("sitBtn").textContent = "Sit down (S)";
   setTimeout(checkDeadlines, 3000);
 }
 
-function onLampDisconnected() {
+function onLumiDisconnected() {
   $("connectBtn").textContent = "Connect Lumi";
   $("demoBtn").textContent = "Try demo";
   $("sitBtn").hidden = true;
@@ -187,15 +190,15 @@ function onLampDisconnected() {
   render();
 }
 
-$("connectBtn").onclick = () => (lamp && lamp.kind === "serial" ? disconnectSerial() : connectSerial());
+$("connectBtn").onclick = () => (device && device.kind === "serial" ? disconnectSerial() : connectSerial());
 
 // =========================================================
-// Demo mode: a pretend lamp that runs 20x faster
+// Demo mode: a pretend Lumi that runs 20x faster
 // =========================================================
 let demo = null;
 
 function startDemo() {
-  if (lamp && lamp.kind === "serial") { toast("Disconnect Lumi first to use the demo."); return; }
+  if (device && device.kind === "serial") { toast("Disconnect Lumi first to use the demo."); return; }
   const s = {
     present: false, sessionOpen: false, session: 0, today: 0, work: 0, away: 0,
     goal: 120 * 60, sessions: 0, total: 0, best: 0, breakDue: false, lastNudge: 0,
@@ -249,13 +252,13 @@ function startDemo() {
       emit({
         t: "status",
         state: s.present ? (s.breakDue ? "break" : "studying") : s.sessionOpen ? "paused" : "waiting",
-        present: s.present ? 1 : 0, dist: s.present ? 36 : 999,
+        present: s.present ? 1 : 0, near: s.present ? 1 : 0, dist: s.present ? 36 : 999,
         session: s.session, today: s.today, goal: s.goal,
         goalPct: Math.min(100, Math.floor((s.today * 100) / s.goal)),
         sessions: s.sessions, total: s.total, best: s.best, work: s.work,
         breakDue: s.breakDue ? 1 : 0, muted: s.muted,
         clock: d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(),
-        focusMin: s.focusMin, breakMin: s.breakMin, ram: 0,
+        focusMin: s.focusMin, breakMin: s.breakMin,
       });
     },
     command(line) {
@@ -275,6 +278,7 @@ function startDemo() {
         case "BREAK": if (s.present) { s.breakDue = true; s.lastNudge = s.session; event("break"); } ack("BREAK"); break;
         case "NOTE": ack("NOTE"); break;
         case "ANGRY": ack("ANGRY"); break;
+        case "LOCK": break;
         case "TIME": ack("TIME"); break;
         default: event("bad_cmd");
       }
@@ -282,8 +286,8 @@ function startDemo() {
     },
   };
   demo.timer = setInterval(() => demo.tick(), 1000);
-  lamp = { kind: "demo", send: (c) => setTimeout(() => demo && demo.command(c), 30) };
-  onLampConnected("Demo started: a pretend Lumi running 20x faster. Press Sit down (or S).");
+  device = { kind: "demo", send: (c) => setTimeout(() => demo && demo.command(c), 30) };
+  onLumiConnected("Demo started: a pretend Lumi running 20x faster. Press Sit down (or S).");
   event("boot");
   demo.status();
 }
@@ -292,7 +296,7 @@ function stopDemo() {
   if (!demo) return;
   clearInterval(demo.timer);
   demo = null;
-  if (lamp && lamp.kind === "demo") { lamp = null; onLampDisconnected(); }
+  if (device && device.kind === "demo") { device = null; onLumiDisconnected(); }
 }
 
 $("demoBtn").onclick = () => (demo ? stopDemo() : startDemo());
@@ -304,7 +308,7 @@ function toggleSit() {
 }
 
 // =========================================================
-// Messages from the lamp
+// Messages from Lumi
 // =========================================================
 function handleLine(line) {
   line = String(line).trim();
@@ -345,15 +349,19 @@ function handleEvent(e) {
       log("Day finished"); notify("Day done ✦", status ? `You studied ${fmtLong(status.today)} today.` : "Great work today.");
       promptReflection(); break;
     case "new_day": log("New day started"); break;
-    case "wave": log("Wave: Lumi is showing your stats"); break;
-    case "bad_cmd": case "bad_time": log("Lumi didn't understand a command"); break;
+    case "bad_cmd": case "bad_time":
+      if (Date.now() - (handleEvent.badAt || 0) > 60000) {
+        handleEvent.badAt = Date.now();
+        log("Lumi didn't understand a command. Upload the newest lumi.ino to the robot.");
+      }
+      break;
     default: log("Lumi: " + e);
   }
   render();
 }
 
 // =========================================================
-// Rendering the lamp status
+// Rendering Lumi's status
 // =========================================================
 const RING = 553, MISSION = 314;
 
@@ -493,7 +501,7 @@ document.addEventListener("keydown", (e) => {
 // Mission & settings
 // =========================================================
 $("goalBtn").onclick = () => {
-  if (needLamp()) return;
+  if (needLumi()) return;
   const m = parseInt($("goalInput").value, 10);
   if (!(m >= 1 && m <= 1440)) { toast("Pick a goal between 1 and 1440 minutes"); return; }
   send("GOAL " + m);
@@ -502,7 +510,7 @@ $("goalBtn").onclick = () => {
 };
 
 function setFocusLen(m) {
-  if (needLamp()) return;
+  if (needLumi()) return;
   m = Math.max(1, Math.min(180, Math.round(m)));
   send("FOCUS " + m);
   log(`Focus block set to ${m} min`);
@@ -510,19 +518,19 @@ function setFocusLen(m) {
 document.querySelectorAll("#focusChips button").forEach((b) => (b.onclick = () => setFocusLen(Number(b.dataset.min))));
 $("focusCustom").addEventListener("change", (e) => { const m = parseInt(e.target.value, 10); if (m > 0) setFocusLen(m); });
 document.querySelectorAll("#breakChips button").forEach((b) => (b.onclick = () => {
-  if (needLamp()) return;
+  if (needLumi()) return;
   send("BREAKLEN " + b.dataset.min);
   log(`A break now counts after ${b.dataset.min} min away`);
 }));
-$("muteBtn").onclick = () => { if (!needLamp()) send(status && status.muted ? "UNMUTE" : "MUTE"); };
-$("beepBtn").onclick = () => { if (!needLamp()) send("BEEP"); };
+$("muteBtn").onclick = () => { if (!needLumi()) send(status && status.muted ? "UNMUTE" : "MUTE"); };
+$("beepBtn").onclick = () => { if (!needLumi()) send("BEEP"); };
 $("breakBtn").onclick = () => {
-  if (needLamp()) return;
+  if (needLumi()) return;
   if (!status || status.state !== "studying") { toast("Sit in front of Lumi first, then test the break"); return; }
   send("BREAK");
 };
 $("resetBtn").onclick = () => {
-  if (needLamp()) return;
+  if (needLumi()) return;
   if (confirm("Start a new day? Today's total goes back to 0.")) send("RESET");
 };
 
@@ -556,10 +564,10 @@ $("taskForm").onsubmit = (e) => {
 };
 
 // =========================================================
-// Note on the lamp (also used for weak spots)
+// Note on Lumi's screen (also used for weak spots)
 // =========================================================
 function sendNote(text) {
-  if (needLamp()) return;
+  if (needLumi()) return;
   const t = String(text || "").toUpperCase().replace(/[^\x20-\x7E]/g, "").slice(0, 21).trim();
   send(t ? "NOTE " + t : "NOTE");
   view.note = t;
@@ -567,7 +575,7 @@ function sendNote(text) {
   log(t ? `Sent to Lumi's screen: ${t}` : "Cleared the note on Lumi");
   render();
 }
-$("noteForm").onsubmit = (e) => { e.preventDefault(); sendNote($("lampNote").value); $("lampNote").value = ""; };
+$("noteForm").onsubmit = (e) => { e.preventDefault(); sendNote($("lumiNote").value); $("lumiNote").value = ""; };
 document.querySelectorAll(".quick-notes button").forEach((b) => (b.onclick = () => sendNote(b.dataset.note)));
 
 // =========================================================
@@ -586,11 +594,11 @@ function jsonPost(path, body) {
 async function loadHealth() {
   try {
     health = await api("/api/health");
-    $("aiBadge").textContent = health.mode === "ai" ? `AI: Gemini` : "AI: Practice mode";
+    $("aiBadge").textContent = health.mode === "ai" ? `AI: ${health.provider || "Gemini"}` : "AI: Practice mode";
     $("aiBadge").className = "badge " + (health.mode === "ai" ? "ok" : "warn");
-    const g = { "lumi-model": "Grader: Lumi's own model ✦", gemini: "Grader: Gemini", basic: "Grader: basic checker" };
+    const g = { "lumi-model": "Grader: Lumi's own model ✦", adaption: "Grader: Adaption ✦", gemini: "Grader: Gemini", basic: "Grader: basic checker" };
     $("graderBadge").textContent = g[health.grader] || "Grader: --";
-    $("graderBadge").className = "badge " + (health.grader === "lumi-model" ? "ok" : "");
+    $("graderBadge").className = "badge " + (health.grader === "lumi-model" || health.grader === "adaption" ? "ok" : "");
   } catch {
     $("aiBadge").textContent = "AI: server off";
     $("aiBadge").className = "badge warn";
@@ -754,7 +762,7 @@ function recordTopic(topic, verdict) {
   const after = weakTopics().includes(topic);
   if (!before && after) {
     log(`New weak spot: ${topic}`);
-    if (lamp) sendNote(`REVIEW: ${topic}`);
+    if (device) sendNote(`REVIEW: ${topic}`);
   }
   renderWeak();
 }
@@ -831,30 +839,54 @@ async function nextQuestion() {
   }
 }
 
+// One answer: correct -> done. Wrong/partly on the first try -> feedback + hint + one more try.
 async function answerQuestion(text) {
   const q = quiz.current;
   quiz.current = null;
   addMsg("me", esc(text));
+  const tries = q.tries || 0;
+  const giveUp = /^(skip|idk|i don'?t know|pass|no idea)$/i.test(text.trim());
   const t = typing();
   let g;
-  try {
-    g = await jsonPost("/api/quiz/grade", { question: q.question, answer: q.answer, studentAnswer: text, topic: q.topic });
-  } catch {
-    g = { verdict: "partly", feedback: "I couldn't grade that right now.", correctAnswer: q.answer, gradedBy: "none" };
+  if (giveUp) {
+    g = { verdict: "wrong", feedback: "No problem, here's the answer so you can learn it.", hint: "", correctAnswer: q.answer, gradedBy: "" };
+  } else {
+    try {
+      g = await jsonPost("/api/quiz/grade", { question: q.question, answer: q.answer, studentAnswer: text, topic: q.topic });
+    } catch {
+      g = { verdict: "partly", feedback: "I couldn't grade that right now.", hint: "", correctAnswer: q.answer, gradedBy: "none" };
+    }
   }
   t.remove();
-  const label = { correct: "✓ Correct!", partly: "≈ Almost", wrong: "✗ Not quite" }[g.verdict];
-  const by = { "lumi-model": "Graded by Lumi's own model ✦", gemini: "Graded by Gemini", basic: "Graded by the basic checker" }[g.gradedBy] || "";
+  const by = { "lumi-model": "Graded by Lumi's own model ✦", adaption: `Graded on Adaption${g.graderModel ? " (" + g.graderModel + ")" : ""} ✦`, gemini: "Graded by Gemini", basic: "Graded by the basic checker" }[g.gradedBy] || "";
+  const unsure = g.confidence === "low" ? '<span class="meta">Lumi isn\'t fully sure about this one, so double-check it with your notes.</span>' : "";
+
+  // First miss with a hint: second chance
+  if (g.verdict !== "correct" && tries === 0 && g.hint && !giveUp) {
+    const label = g.verdict === "partly" ? "≈ Almost" : "✗ Not quite";
+    addMsg("lumi",
+      `<span class="verdict">${label}</span> ${esc(g.feedback || "")}\n💡 Hint: ${esc(g.hint)}\nTry once more! (or type skip)` +
+      (by ? `<span class="meta">${by}</span>` : "") + unsure, g.verdict);
+    quiz.current = { ...q, tries: 1 };
+    $("chatInput").placeholder = "Second try… (or type skip)";
+    $("chatInput").focus();
+    return;
+  }
+
+  // Final result for this question. Right on the 2nd try counts as "partly" in your stats (you needed a hint).
+  const final = g.verdict === "correct" && tries > 0 ? "partly" : g.verdict;
+  const label = g.verdict === "correct" ? (tries > 0 ? "✓ Got it with a hint!" : "✓ Correct!") : g.verdict === "partly" ? "≈ Almost" : "✗ Not quite";
   addMsg("lumi",
     `<span class="verdict">${label}</span> ${esc(g.feedback || "")}` +
     (g.verdict !== "correct" ? `\nAnswer: ${esc(g.correctAnswer || q.answer)}` : "") +
-    (by ? `<span class="meta">${by}</span>` : ""), g.verdict);
-  quiz.results.push({ topic: q.topic, verdict: g.verdict });
-  sess.quiz.push({ topic: q.topic, verdict: g.verdict });
+    (by ? `<span class="meta">${by}</span>` : "") + unsure, g.verdict === "correct" ? "correct" : g.verdict);
+  $("chatInput").placeholder = "Type your answer…";
+  quiz.results.push({ topic: q.topic, verdict: final });
+  sess.quiz.push({ topic: q.topic, verdict: final });
   const ql = store.get("lumi.quizlog", []);
-  ql.push({ d: dayKey(), v: g.verdict, t: q.topic });
+  ql.push({ d: dayKey(), v: final, t: q.topic });
   store.set("lumi.quizlog", ql.slice(-500));
-  recordTopic(q.topic, g.verdict);
+  recordTopic(q.topic, final === "partly" && g.verdict === "correct" ? "partly" : g.verdict);
 
   if (quiz.idx < quiz.total) nextQuestion();
   else finishQuiz();
@@ -942,7 +974,7 @@ const ROASTS = [
   ],
   [ // 3rd
     ["YOU ABSOLUTE WALNUT", "YOU ABSOLUTE WALNUT.", "BACK. TO. YOUR. BOOK."],
-    ["I'M A LAMP. I WORK.", "I'M A LAMP.", "I'm a lamp and somehow I'm more productive than you."],
+    ["I'M A ROBOT. I WORK.", "I'M A TINY ROBOT.", "I'm a tiny desk robot and somehow I'm more productive than you."],
     ["NOODLE BRAIN!", "LITTLE NOODLE BRAIN", "Was studying too difficult for your little noodle brain?"],
     ["AM I FURNITURE?!", "YOU LEFT ME AGAIN?", "You abandoned me AGAIN? What am I, decorative furniture?"],
   ],
@@ -956,7 +988,7 @@ const ROASTS = [
     ["I AM BEGGING YOU", "I AM BEGGING YOU", "YOU PIECE OF MASHED POTATO. Please. Just. Sit. Down."],
     ["MICROWAVE MARSHMALLOW", "SHOULD I TAKE THE EXAM?", "Should I just take the exam for you, you microwaved marshmallow?"],
     ["MOTIVATION: EXTINCT", "EXTINCT.", "Your motivation has officially been declared extinct."],
-    ["WHY ONLY ME TRYING?", "I'M A LAMP!", "I'M A LAMP. WHY AM I THE ONLY ONE TRYING?"],
+    ["WHY ONLY ME TRYING?", "I'M A TINY ROBOT!", "I'M A TINY ROBOT. WHY AM I THE ONLY ONE TRYING?"],
   ],
   [ // 6th and beyond
     ["THE POTATO RETURNS", "THE POTATO HAS RETURNED", "EVERYONE BACK TO WORK."],
@@ -967,13 +999,41 @@ const ROASTS = [
     ["CAREER CHANGE?", "BREAK OR CAREER CHANGE?", "Was that a study break or a career change?"],
   ],
 ];
+// Other moods: one list each, used for every escape
+const MOODS = {
+  sweet: [
+    ["COME BACK, FRIEND <3", "COME BACK, FRIEND ♡", "I miss you already! Let's finish this together."],
+    ["YOU'VE GOT THIS!", "YOU'VE GOT THIS!", "Little steps count. Come back and do one more page."],
+    ["ALMOST THERE <3", "WE'RE ALMOST THERE", "Your future self will thank you. Back to it?"],
+    ["I BELIEVE IN YOU", "I BELIEVE IN YOU", "Breaks are okay, but this one wasn't planned. Come back ♡"],
+    ["ONE MORE PAGE?", "JUST ONE MORE PAGE?", "Let's do one more page, then we'll see how you feel."],
+  ],
+  strict: [
+    ["SIT DOWN. NOW.", "SIT DOWN.", "This is a lock-in, not a suggestion. Return to your work."],
+    ["EYES ON YOUR WORK", "EYES ON YOUR WORK", "Distractions are noted. Focus."],
+    ["NO EXCUSES.", "NO EXCUSES.", "You chose this lock-in. Honour it."],
+    ["THAT'S DETENTION.", "THAT'S DETENTION", "Another exit like that and I'm calling your future self."],
+    ["BACK TO YOUR DESK", "BACK TO YOUR DESK", "The exam won't wait for you. Neither will I."],
+  ],
+};
+let persona = store.get("lumi.persona", "savage");
+function renderPersona() {
+  document.querySelectorAll("#personaChips button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.p === persona)));
+}
+document.querySelectorAll("#personaChips button").forEach((b) => (b.onclick = () => {
+  persona = b.dataset.p;
+  store.set("lumi.persona", persona);
+  renderPersona();
+}));
+renderPersona();
+
 let lastRoast = "";
 function pickRoast() {
   const esc = store.get("lumi.escapes", {});
   const k = dayKey();
   esc[k] = (esc[k] || 0) + 1;
   store.set("lumi.escapes", esc);
-  const level = ROASTS[Math.min(esc[k], ROASTS.length) - 1];
+  const level = MOODS[persona] || ROASTS[Math.min(esc[k], ROASTS.length) - 1];
   let r;
   do { r = level[Math.floor(Math.random() * level.length)]; } while (level.length > 1 && r[0] === lastRoast);
   lastRoast = r[0];
@@ -1004,7 +1064,7 @@ $("lockCustom").addEventListener("input", (e) => {
 
 async function startLock() {
   if (lockState) return;
-  if (!lamp) toast("Tip: connect Lumi (or the demo) so getting up from your seat freezes the timer too");
+  if (!device) toast("Tip: connect Lumi (or the demo) so getting up from your seat freezes the timer too");
   lockState = {
     minutes: lockMin, needMs: lockMin * 60000, doneMs: 0, awayMs: 0,
     escapes: 0, away: false, reason: "", fsOK: false, startAt: Date.now(), events: [],
@@ -1015,7 +1075,7 @@ async function startLock() {
   // Don't count an escape for things that were already true when you pressed start
   lockState.away = lockAwayReason() !== "";
   saveLock(true);
-  if (lamp) send(`NOTE LOCKED IN ${lockMin}M`);
+  if (device) send(`NOTE LOCKED IN ${lockMin}M`);
   view.note = `LOCKED IN ${lockMin}M`;
   log(`Hardcore lock-in started: ${lockMin} min of real study`);
 }
@@ -1051,14 +1111,13 @@ function leaveLockScreen() {
   document.body.style.overflow = "";
 }
 
-// Seat check for the lock-in: away only after 2 s gone (no false alarms from leaning back),
-// back the moment you're near again (no waiting for Lumi's 5-second sit-down check)
-const SEAT_BACK_CM = 50;
+// Seat check for the lock-in: uses Lumi's own near/away zone (your NEAR_CM / AWAY_CM).
+// Away only after 2 s gone (no false alarms from leaning back), back the moment you're near again.
 const SEAT_AWAY_MS = 2000;
 let seatAwaySince = 0;
 function seatAway() {
-  if (!lamp || !status) return false;
-  const near = status.present || (status.dist > 0 && status.dist <= SEAT_BACK_CM);
+  if (!device || !status) return false;
+  const near = status.near != null ? status.near === 1 : status.present === 1;
   if (near) { seatAwaySince = 0; return false; }
   if (!seatAwaySince) seatAwaySince = Date.now();
   return Date.now() - seatAwaySince >= SEAT_AWAY_MS;
@@ -1093,6 +1152,10 @@ function tickLock() {
   if (left <= 0) { finishLock(true); return; }
 
   $("lockTime").textContent = fmt(Math.ceil(left / 1000));
+  if (device && now - (tickLock.lastSent || 0) >= 1000) {
+    tickLock.lastSent = now;
+    send(`LOCK ${Math.ceil(left / 1000)} ${lockState.away ? "F" : "R"}`);
+  }
   $("lockScreen").classList.toggle("frozen", lockState.away);
   $("lockLabel").textContent = lockState.away ? "Frozen · come back to continue" : "Real study time left";
   $("lockStrikes").textContent = `Escapes: ${lockState.escapes} · Away: ${fmt(lockState.awayMs / 1000)}`;
@@ -1111,20 +1174,20 @@ function onEscape(why) {
 function roastEscape(why, frozen) {
   const now = Date.now();
   // One slip = one escape (e.g. a tab switch fires several browser events, a reload briefly loses focus)
-  if (now - lastEscapeAt < 2500) { saveLock(true); return; }
+  if (now - lastEscapeAt < 1500) { saveLock(true); return; }
   lastEscapeAt = now;
   lockState.escapes++;
   lockState.events.push({ at: now, why });
   saveLock(true);
 
   const roast = pickRoast();
-  if (lamp) send("ANGRY " + roast.oled);
+  if (device) send("ANGRY " + roast.oled);
   view.angryUntil = now + 4000;
   view.angryText = roast.oled;
   growl();
   sess.distractions.push({ reason: why, at: now, auto: true });
   logDistraction(/seat/i.test(why) ? "Got up" : /full screen/i.test(why) ? "Left full screen" : "Switched away");
-  log(`Lock-in escape ${lockState.escapes}: ${why} (timer frozen)`);
+  log(`Lock-in escape ${lockState.escapes}: ${why}${frozen ? " (timer frozen)" : ""}`);
   if (document.hidden) notify(`Lumi: ${roast.title}`, roast.line);
   showScold(roast.title, `${roast.line}\n\n${why} ` + (frozen
     ? "The countdown freezes while you're gone and starts again by itself the moment you're back."
@@ -1181,7 +1244,8 @@ function finishLock(ok, why = "") {
   store.set("lumi.lock", null);
   view.note = "";
 
-  if (lamp) {
+  if (device) {
+    send("LOCK OFF");
     if (ok) send("NOTE LOCK-IN DONE!");
     else { send("NOTE"); send("ANGRY YOU GAVE UP?!"); }
   }
@@ -1349,8 +1413,8 @@ function checkDeadlines() {
       notify(d === 0 ? "Due today 📌" : "Due tomorrow 📌", item.title);
       log(`Reminder: ${item.title} is due ${d === 0 ? "today" : "tomorrow"}`);
     }
-    if (lamp && !seen[k + ":lamp"]) {
-      seen[k + ":lamp"] = 1;
+    if (device && !seen[k + ":lumi"]) {
+      seen[k + ":lumi"] = 1;
       sendNote(`${d === 0 ? "DUE TODAY" : "DUE TMRW"}: ${item.title}`);
     }
   });
@@ -1373,7 +1437,7 @@ function wellnessTick(s) {
   const dt = well.last ? Math.min(5, (now - well.last) / 1000) : 0;
   well.last = now;
   if (s.state !== "studying") return;
-  const k = demo ? 20 : 1;   // the demo lamp runs 20x faster
+  const k = demo ? 20 : 1;   // the demo Lumi runs 20x faster
   well.water += dt * k;
   well.eye += dt * k;
   if ($("waterToggle").checked && well.water >= 45 * 60) {
@@ -1386,7 +1450,7 @@ function wellnessTick(s) {
   }
 }
 function reminder(note, title, body) {
-  if (lamp) sendNote(note);
+  if (device) sendNote(note);
   notify(title, body);
 }
 
