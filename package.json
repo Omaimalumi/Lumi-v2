@@ -7,7 +7,8 @@
     "start": "node server/server.js",
     "dev": "node --watch server/server.js",
     "test-grader": "node server/test-grader.js",
-    "check-adaption": "node server/check-adaption.js"
+    "check-adaption": "node server/check-adaption.js",
+    "eval-grader": "node tools/eval-grader.js"
   },
   "engines": {
     "node": ">=20.12"
