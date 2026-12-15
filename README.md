@@ -2,7 +2,7 @@ Lumi V2 ✦ the mini desk robot that studies with you
 
 Lumi is a mini robot that sits on your table: a study buddy that watches for you with an ultrasonic sensor. Sit down and it starts timing by itself. Get up and it pauses (time away never counts) and makes a sad face until you come back. An AI study buddy quizzes you on your own notes, finds your weak spots and sends them to Lumi's screen.
 
-Built for LaunchHacks V. This is a rebuilt version of my earlier Lumi project: new repo, new code, same idea.
+Built for LaunchHacks V. This is a rebuilt version of my earlier Lumi idea.
 
 What's in Lumi V2
 
