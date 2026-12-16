@@ -600,7 +600,7 @@ app.post("/api/report", async (req, res) => {
 });
 
 // ===================================================================
-app.listen(PORT, "127.0.0.1", () => {
+app.listen(PORT, process.env.HOST || "127.0.0.1", () => {
   console.log(`\n  Lumi is running:  http://localhost:${PORT}`);
   console.log(`  AI: ${PRACTICE ? "Practice mode (no key)" : AI_LABEL}`);
   console.log(`  Quiz grader: ${GRADER_ON ? (GRADER_KIND === "adaption" ? "Adaption (" + GRADER_MODEL + ") with Lumi's dataset examples" : "Lumi's own model (" + (GRADER_MODEL || "Adaption") + ")") : PRACTICE ? "basic checker" : AI_NAME}\n`);
